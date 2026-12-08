@@ -130,6 +130,7 @@ void AMyCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AMyCharacter, Ammo);
+	DOREPLIFETIME_CONDITION(AMyCharacter, bIsSprinting, COND_SkipOwner);
 }
 
 void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -144,6 +145,9 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &AMyCharacter::Attack);
 		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &AMyCharacter::Fire);
 		EnhancedInputComponent->BindAction(UseAmmoAction, ETriggerEvent::Started, this, &AMyCharacter::UseAmmo);
+		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &AMyCharacter::StartSprint);
+		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Completed, this, &AMyCharacter::StopSprint);
+		EnhancedInputComponent->BindAction(DashAction, ETriggerEvent::Started, this, &AMyCharacter::Dash);
 	}
 }
 
@@ -496,4 +500,63 @@ void AMyCharacter::Multicast_AmmoUsed_Implementation()
 void AMyCharacter::Client_OutOfAmmo_Implementation()
 {
 	PLOG(Warning, TEXT("[%s] Out of ammo"), GetNetModeText(GetNetMode()));
+}
+
+void AMyCharacter::StartSprint()
+{
+	bIsSprinting = true;
+	ApplySprintSpeed();
+	Server_SetSprinting(true);
+}
+
+void AMyCharacter::StopSprint()
+{
+	bIsSprinting = false;
+	ApplySprintSpeed();
+	Server_SetSprinting(false);
+}
+
+void AMyCharacter::Server_SetSprinting_Implementation(bool bNewSprinting)
+{
+	bIsSprinting = bNewSprinting;
+	ApplySprintSpeed();
+}
+
+void AMyCharacter::OnRep_IsSprinting()
+{
+	ApplySprintSpeed();
+}
+
+void AMyCharacter::ApplySprintSpeed()
+{
+	GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : WalkSpeed;
+	PLOG(Warning, TEXT("%s Role=%s MaxWalkSpeed=%.0f"),
+		*GetName(), *UEnum::GetValueAsString(GetLocalRole()), GetCharacterMovement()->MaxWalkSpeed);
+}
+
+void AMyCharacter::Dash()
+{
+	Server_Dash();
+}
+
+bool AMyCharacter::CanDash() const
+{
+	if (HealthComponent != nullptr && HealthComponent->IsDead())
+	{
+		return false;
+	}
+
+	return GetWorld()->GetTimeSeconds() - LastDashTime >= DashInterval;
+}
+
+void AMyCharacter::Server_Dash_Implementation()
+{
+	if (!CanDash())
+	{
+		return;
+	}
+
+	LastDashTime = GetWorld()->GetTimeSeconds();
+	LaunchCharacter(GetActorForwardVector() * DashPower, true, false);
+	PLOG(Warning, TEXT("%s Role=%s Dash"), *GetName(), *UEnum::GetValueAsString(GetLocalRole()));
 }

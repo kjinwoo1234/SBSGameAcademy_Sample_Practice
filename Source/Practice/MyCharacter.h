@@ -177,6 +177,47 @@ private:
 
 	void LogNetInfo();
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	UInputAction* SprintAction;
+
+	void StartSprint();
+	void StopSprint();
+
+	UPROPERTY(EditAnywhere, Category = Movement)
+	float WalkSpeed = 500.0f;
+
+	UPROPERTY(EditAnywhere, Category = Movement)
+	float SprintSpeed = 900.0f;
+
+	UFUNCTION(Server, Reliable)
+	void Server_SetSprinting(bool bNewSprinting);
+
+	UFUNCTION()
+	void OnRep_IsSprinting();
+
+	void ApplySprintSpeed();
+
+	UPROPERTY(ReplicatedUsing = OnRep_IsSprinting)
+	bool bIsSprinting = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	UInputAction* DashAction;
+
+	void Dash();
+
+	UFUNCTION(Server, Reliable)
+	void Server_Dash();
+
+	bool CanDash() const;
+
+	UPROPERTY(EditAnywhere, Category = Movement)
+	float DashPower = 1500.0f;
+
+	UPROPERTY(EditAnywhere, Category = Movement)
+	float DashInterval = 1.0f;
+
+	float LastDashTime = -100.0f;
+
 	UFUNCTION(Server, Reliable)
 	void Server_Attack();
 
