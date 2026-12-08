@@ -23,6 +23,8 @@ protected:
 private:
 	void OnCharacterDead(AController* Killer);
 	void EndGame(AController* Controller, bool bWin);
+	AController* FindTopScorer() const;
+	bool IsAnyPlayerAlive() const;
 
 	UPROPERTY(EditAnywhere, Category = Rule)
 	int32 MaxKillScore = 10;

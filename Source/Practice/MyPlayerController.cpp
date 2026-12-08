@@ -3,6 +3,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Components/TextBlock.h"
 #include "Kismet/GameplayStatics.h"
+#include "MyGameState.h"
 
 void AMyPlayerController::PostInitializeComponents()
 {
@@ -35,15 +36,19 @@ void AMyPlayerController::BeginPlay()
 
 void AMyPlayerController::ShowResult(bool bWin)
 {
-	if (ResultWidgetClass == nullptr)
+	if (!IsLocalController() || ResultWidgetClass == nullptr)
 	{
 		return;
 	}
 
-	UUserWidget* ResultWidget = CreateWidget<UUserWidget>(this, ResultWidgetClass);
 	if (ResultWidget == nullptr)
 	{
-		return;
+		ResultWidget = CreateWidget<UUserWidget>(this, ResultWidgetClass);
+		if (ResultWidget == nullptr)
+		{
+			return;
+		}
+		ResultWidget->AddToViewport();
 	}
 
 	UTextBlock* ResultText = Cast<UTextBlock>(ResultWidget->GetWidgetFromName(TEXT("ResultText")));
@@ -52,9 +57,33 @@ void AMyPlayerController::ShowResult(bool bWin)
 		ResultText->SetText(FText::FromString(bWin ? TEXT("YOU WIN") : TEXT("GAME OVER")));
 	}
 
-	ResultWidget->AddToViewport();
-
 	SetShowMouseCursor(true);
 	SetInputMode(FInputModeUIOnly());
-	UGameplayStatics::SetGamePaused(this, true);
+}
+
+void AMyPlayerController::Client_ShowResult_Implementation(bool bWin)
+{
+	APawn* MyPawn = GetPawn();
+	if (MyPawn != nullptr)
+	{
+		MyPawn->DisableInput(this);
+	}
+
+	ShowResult(bWin);
+}
+
+void AMyPlayerController::RequestRestart()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	const AMyGameState* MyGameState = GetWorld()->GetGameState<AMyGameState>();
+	if (MyGameState == nullptr || !MyGameState->IsMatchOver())
+	{
+		return;
+	}
+
+	GetWorld()->ServerTravel(TEXT("/Game/ThirdPerson/Lvl_ThirdPerson?listen"));
 }

@@ -14,6 +14,12 @@ public:
 
 	void ShowResult(bool bWin);
 
+	UFUNCTION(Client, Reliable)
+	void Client_ShowResult(bool bWin);
+
+	UFUNCTION(BlueprintCallable, Category = Match)
+	void RequestRestart();
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void BeginPlay() override;
@@ -27,4 +33,7 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = UI)
 	TSubclassOf<class UUserWidget> ResultWidgetClass;
+
+	UPROPERTY()
+	class UUserWidget* ResultWidget;
 };

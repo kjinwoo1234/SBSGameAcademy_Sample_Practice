@@ -4,6 +4,7 @@
 #include "MyGameMode.h"
 #include "MyProjectile.h"
 #include "HealthComponent.h"
+#include "MyGameState.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -187,6 +188,17 @@ void AMyCharacter::Attack()
 
 void AMyCharacter::Server_Attack_Implementation()
 {
+	if (HealthComponent->IsDead())
+	{
+		return;
+	}
+
+	const AMyGameState* MyGameState = GetWorld()->GetGameState<AMyGameState>();
+	if (MyGameState != nullptr && MyGameState->IsMatchOver())
+	{
+		return;
+	}
+
 	Multicast_Attack();
 }
 
@@ -308,6 +320,17 @@ void AMyCharacter::Fire()
 
 bool AMyCharacter::CanFire() const
 {
+	if (HealthComponent->IsDead())
+	{
+		return false;
+	}
+
+	const AMyGameState* MyGameState = GetWorld()->GetGameState<AMyGameState>();
+	if (MyGameState != nullptr && MyGameState->IsMatchOver())
+	{
+		return false;
+	}
+
 	return GetWorld()->GetTimeSeconds() - LastFireTime >= FireInterval;
 }
 

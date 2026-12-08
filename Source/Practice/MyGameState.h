@@ -20,7 +20,24 @@ public:
 	UFUNCTION(BlueprintPure, Category = Score)
 	FString GetScoreboardText() const;
 
+	void SetMatchResult(APlayerState* NewWinner);
+
+	UFUNCTION(BlueprintPure, Category = Match)
+	bool IsMatchOver() const { return bMatchOver; }
+
+	UFUNCTION(BlueprintPure, Category = Match)
+	APlayerState* GetWinnerState() const { return WinnerState; }
+
 private:
 	UPROPERTY(Replicated)
 	int32 RemainingSeconds = 0;
+
+	UFUNCTION()
+	void OnRep_MatchOver();
+
+	UPROPERTY(ReplicatedUsing = OnRep_MatchOver)
+	bool bMatchOver = false;
+
+	UPROPERTY(Replicated)
+	APlayerState* WinnerState = nullptr;
 };

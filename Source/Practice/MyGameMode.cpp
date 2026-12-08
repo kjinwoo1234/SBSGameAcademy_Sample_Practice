@@ -1,6 +1,7 @@
 #include "MyGameMode.h"
 #include "Practice.h"
 #include "MyCharacter.h"
+#include "HealthComponent.h"
 #include "MyPlayerController.h"
 #include "MyPlayerState.h"
 #include "MyGameState.h"
@@ -54,8 +55,8 @@ void AMyGameMode::TickMatchTime()
 
 	if (Remaining <= 0)
 	{
-		GetWorldTimerManager().ClearTimer(MatchTimerHandle);
-		PLOG(Warning, TEXT("Time over"));
+		AController* TopScorer = FindTopScorer();
+		EndGame(TopScorer, TopScorer != nullptr);
 	}
 }
 
@@ -63,6 +64,7 @@ void AMyGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	PLOG(Warning, TEXT("PostLogin Begin"));
 	Super::PostLogin(NewPlayer);
+	PLOG(Warning, TEXT("NetMode = %d, Players = %d"), static_cast<int32>(GetNetMode()), GetNumPlayers());
 
 	APawn* Pawn = NewPlayer->GetPawn();
 	PLOG(Warning, TEXT("PostLogin End : %s"), Pawn != nullptr ? *Pawn->GetName() : TEXT("No Pawn"));
@@ -99,21 +101,88 @@ void AMyGameMode::OnCharacterDead(AController* Killer)
 
 void AMyGameMode::HandlePlayerDefeated(APlayerController* PlayerController)
 {
+	if (bGameOver || PlayerController == nullptr)
+	{
+		return;
+	}
+
+	AMyPlayerController* MyController = Cast<AMyPlayerController>(PlayerController);
+	if (MyController != nullptr)
+	{
+		MyController->Client_ShowResult(false);
+	}
+
+	if (!IsAnyPlayerAlive())
+	{
+		EndGame(nullptr, false);
+	}
+}
+
+void AMyGameMode::EndGame(AController* Controller, bool bWin)
+{
 	if (bGameOver)
 	{
 		return;
 	}
 
-	EndGame(PlayerController, false);
+	bGameOver = true;
+	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+
+	APlayerState* Winner = nullptr;
+	if (bWin && Controller != nullptr)
+	{
+		Winner = Controller->PlayerState;
+	}
+
+	AMyGameState* MyGameState = GetGameState<AMyGameState>();
+	if (MyGameState != nullptr)
+	{
+		MyGameState->SetMatchResult(Winner);
+	}
 }
 
-void AMyGameMode::EndGame(AController* Controller, bool bWin)
+AController* AMyGameMode::FindTopScorer() const
 {
-	bGameOver = true;
+	AController* TopController = nullptr;
+	int32 TopScore = 0;
+	bool bTie = false;
 
-	AMyPlayerController* MyController = Cast<AMyPlayerController>(Controller);
-	if (MyController != nullptr)
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		MyController->ShowResult(bWin);
+		APlayerController* PlayerController = It->Get();
+		const AMyPlayerState* MyPlayerState = PlayerController != nullptr ? PlayerController->GetPlayerState<AMyPlayerState>() : nullptr;
+		if (MyPlayerState == nullptr)
+		{
+			continue;
+		}
+
+		const int32 Score = MyPlayerState->GetKillScore();
+		if (Score > TopScore)
+		{
+			TopScore = Score;
+			TopController = PlayerController;
+			bTie = false;
+		}
+		else if (Score == TopScore && Score > 0)
+		{
+			bTie = true;
+		}
 	}
+
+	return bTie ? nullptr : TopController;
+}
+
+bool AMyGameMode::IsAnyPlayerAlive() const
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PlayerController = It->Get();
+		const AMyCharacter* MyCharacter = PlayerController != nullptr ? Cast<AMyCharacter>(PlayerController->GetPawn()) : nullptr;
+		if (MyCharacter != nullptr && !MyCharacter->GetHealthComponent()->IsDead())
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
