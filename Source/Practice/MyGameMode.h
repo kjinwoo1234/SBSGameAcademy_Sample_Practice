@@ -17,6 +17,9 @@ public:
 	void RegisterCharacter(class AMyCharacter* Character);
 	void HandlePlayerDefeated(APlayerController* PlayerController);
 
+protected:
+	virtual void BeginPlay() override;
+
 private:
 	void OnCharacterDead(AController* Killer);
 	void EndGame(AController* Controller, bool bWin);
@@ -25,4 +28,11 @@ private:
 	int32 MaxKillScore = 10;
 
 	bool bGameOver = false;
+
+	void TickMatchTime();
+
+	FTimerHandle MatchTimerHandle;
+
+	UPROPERTY(EditAnywhere, Category = Rule)
+	int32 MatchSeconds = 120;
 };

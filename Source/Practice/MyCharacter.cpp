@@ -19,23 +19,6 @@
 #include "NavigationPath.h"
 #include "Net/UnrealNetwork.h"
 
-static const TCHAR* GetNetModeText(ENetMode NetMode)
-{
-	switch (NetMode)
-	{
-	case NM_Standalone:
-		return TEXT("Standalone");
-	case NM_DedicatedServer:
-		return TEXT("DedicatedServer");
-	case NM_ListenServer:
-		return TEXT("ListenServer");
-	case NM_Client:
-		return TEXT("Client");
-	default:
-		return TEXT("Unknown");
-	}
-}
-
 AMyCharacter::AMyCharacter()
 {
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
@@ -129,6 +112,17 @@ void AMyCharacter::BeginPlay()
 	LastHealthPercent = HealthComponent->GetHealthPercent();
 
 	PLOG(Warning, TEXT("[%s] %s"), GetNetModeText(GetNetMode()), *GetName());
+}
+
+void AMyCharacter::LogNetInfo()
+{
+	PLOG(Warning, TEXT("[%s] %s Local=%s Remote=%s Authority=%s LocallyControlled=%s"),
+		GetNetModeText(GetNetMode()),
+		*GetName(),
+		*UEnum::GetValueAsString(GetLocalRole()),
+		*UEnum::GetValueAsString(GetRemoteRole()),
+		HasAuthority() ? TEXT("true") : TEXT("false"),
+		IsLocallyControlled() ? TEXT("true") : TEXT("false"));
 }
 
 void AMyCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

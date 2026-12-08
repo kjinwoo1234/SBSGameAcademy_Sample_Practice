@@ -3,6 +3,7 @@
 #include "MyCharacter.h"
 #include "MyPlayerController.h"
 #include "MyPlayerState.h"
+#include "MyGameState.h"
 #include "UObject/ConstructorHelpers.h"
 
 AMyGameMode::AMyGameMode()
@@ -24,6 +25,38 @@ AMyGameMode::AMyGameMode()
 	}
 
 	PlayerStateClass = AMyPlayerState::StaticClass();
+	GameStateClass = AMyGameState::StaticClass();
+}
+
+void AMyGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+
+	AMyGameState* MyGameState = GetGameState<AMyGameState>();
+	if (MyGameState != nullptr)
+	{
+		MyGameState->SetRemainingSeconds(MatchSeconds);
+	}
+
+	GetWorldTimerManager().SetTimer(MatchTimerHandle, this, &AMyGameMode::TickMatchTime, 1.0f, true);
+}
+
+void AMyGameMode::TickMatchTime()
+{
+	AMyGameState* MyGameState = GetGameState<AMyGameState>();
+	if (MyGameState == nullptr)
+	{
+		return;
+	}
+
+	const int32 Remaining = MyGameState->GetRemainingSeconds() - 1;
+	MyGameState->SetRemainingSeconds(Remaining);
+
+	if (Remaining <= 0)
+	{
+		GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+		PLOG(Warning, TEXT("Time over"));
+	}
 }
 
 void AMyGameMode::PostLogin(APlayerController* NewPlayer)

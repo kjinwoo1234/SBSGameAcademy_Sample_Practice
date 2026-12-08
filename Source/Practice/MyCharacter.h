@@ -175,6 +175,8 @@ private:
 
 	void ComboAttack();
 
+	void LogNetInfo();
+
 	UFUNCTION(Server, Reliable)
 	void Server_Attack();
 
