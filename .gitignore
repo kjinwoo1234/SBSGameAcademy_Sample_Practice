@@ -1,0 +1,26 @@
+# Unreal build and cache folders
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.VC.db
+*.opensdf
+*.sdf
+*.suo
+
+# Lecture capture tools, not part of the course project
+cmd/
+Content/Python/
+Plugins/CaptureHelpers/
+
+# Assets left from capturing other chapters, not part of the course project
+Content/AI26/
+Content/Shapes/
+Content/ShapesAdditive/
+Content/ShapesOverlay*/
+Content/Materials/M_Shapes.uasset
+Content/Materials/MF_*.uasset
+Content/UI/WBP_BarCompare.uasset
+Content/Characters/Mannequins/Anims/ABP_MyAnimNew.uasset

@@ -1,0 +1,389 @@
+#include "MyCharacter.h"
+#include "Practice.h"
+#include "MyAnimInstance.h"
+#include "MyGameMode.h"
+#include "MyProjectile.h"
+#include "HealthComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "DrawDebugHelpers.h"
+#include "NiagaraFunctionLibrary.h"
+#include "Blueprint/AIBlueprintHelperLibrary.h"
+#include "NavigationSystem.h"
+#include "NavigationPath.h"
+
+AMyCharacter::AMyCharacter()
+{
+	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
+	GetCapsuleComponent()->SetCollisionProfileName(TEXT("MyCharacter"));
+
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = true;
+	bUseControllerRotationRoll = false;
+
+	GetCharacterMovement()->bOrientRotationToMovement = false;
+	GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
+	GetCharacterMovement()->JumpZVelocity = 500.0f;
+	GetCharacterMovement()->AirControl = 0.35f;
+	GetCharacterMovement()->MaxWalkSpeed = 500.0f;
+	GetCharacterMovement()->MinAnalogWalkSpeed = 20.0f;
+	GetCharacterMovement()->BrakingDecelerationWalking = 2000.0f;
+	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
+
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(RootComponent);
+	CameraBoom->TargetArmLength = 0.0f;
+	CameraBoom->SetRelativeLocation(FVector(0.0f, 0.0f, 70.0f));
+	CameraBoom->bUsePawnControlRotation = true;
+
+	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+	FollowCamera->bUsePawnControlRotation = false;
+
+	GetMesh()->SetOwnerNoSee(true);
+
+	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+}
+
+void AMyCharacter::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	MyAnim = Cast<UMyAnimInstance>(GetMesh()->GetAnimInstance());
+	if (MyAnim == nullptr)
+	{
+		return;
+	}
+
+	MyAnim->OnMontageEnded.AddDynamic(this, &AMyCharacter::OnAttackMontageEnded);
+
+	MyAnim->OnNextAttackCheck.AddLambda([this]()
+	{
+		bCanNextCombo = false;
+
+		if (bIsComboInputOn)
+		{
+			AttackStartComboState();
+			MyAnim->JumpToAttackMontageSection(CurrentCombo);
+		}
+	});
+
+	MyAnim->OnAttackHitCheck.AddUObject(this, &AMyCharacter::AttackCheck);
+}
+
+void AMyCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
+		{
+			Subsystem->AddMappingContext(DefaultMappingContext, 0);
+		}
+	}
+
+	for (int32 Index = 0; Index < GetMesh()->GetNumMaterials(); ++Index)
+	{
+		UMaterialInstanceDynamic* FlashMaterial = GetMesh()->CreateDynamicMaterialInstance(Index);
+		if (FlashMaterial != nullptr)
+		{
+			FlashMaterial->SetVectorParameterValue(TEXT("FlashColor"), FlashColor);
+			FlashMaterials.Add(FlashMaterial);
+		}
+	}
+
+	AMyGameMode* GameMode = Cast<AMyGameMode>(GetWorld()->GetAuthGameMode());
+	if (GameMode != nullptr)
+	{
+		GameMode->RegisterCharacter(this);
+	}
+
+	HealthComponent->OnDeath.AddDynamic(this, &AMyCharacter::HandleDeath);
+	OnTakeAnyDamage.AddDynamic(this, &AMyCharacter::HandleHitFlash);
+}
+
+void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	{
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+
+		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AMyCharacter::Move);
+		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AMyCharacter::Look);
+		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &AMyCharacter::Attack);
+		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &AMyCharacter::Fire);
+	}
+}
+
+void AMyCharacter::Move(const FInputActionValue& Value)
+{
+	FVector2D MovementVector = Value.Get<FVector2D>();
+
+	if (Controller != nullptr)
+	{
+		const FRotator Rotation = Controller->GetControlRotation();
+		const FRotator YawRotation(0.0f, Rotation.Yaw, 0.0f);
+
+		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+		const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
+
+		AddMovementInput(ForwardDirection, MovementVector.Y);
+		AddMovementInput(RightDirection, MovementVector.X);
+	}
+}
+
+void AMyCharacter::Look(const FInputActionValue& Value)
+{
+	FVector2D LookAxisVector = Value.Get<FVector2D>();
+
+	if (Controller != nullptr)
+	{
+		AddControllerYawInput(LookAxisVector.X);
+		AddControllerPitchInput(LookAxisVector.Y);
+	}
+}
+
+void AMyCharacter::Attack()
+{
+	if (MyAnim == nullptr)
+	{
+		return;
+	}
+
+	if (bIsAttacking)
+	{
+		if (bCanNextCombo)
+		{
+			bIsComboInputOn = true;
+		}
+	}
+	else
+	{
+		AttackStartComboState();
+		MyAnim->PlayAttackMontage();
+		MyAnim->JumpToAttackMontageSection(CurrentCombo);
+		bIsAttacking = true;
+	}
+}
+
+void AMyCharacter::OnAttackMontageEnded(UAnimMontage* Montage, bool bInterrupted)
+{
+	bIsAttacking = false;
+	AttackEndComboState();
+}
+
+void AMyCharacter::AttackStartComboState()
+{
+	bCanNextCombo = true;
+	bIsComboInputOn = false;
+	CurrentCombo = FMath::Clamp(CurrentCombo + 1, 1, MaxCombo);
+}
+
+void AMyCharacter::AttackEndComboState()
+{
+	bIsComboInputOn = false;
+	bCanNextCombo = false;
+	CurrentCombo = 0;
+}
+
+void AMyCharacter::AttackCheck()
+{
+	FHitResult HitResult;
+	FCollisionQueryParams Params(NAME_None, false, this);
+
+	const FVector Start = GetActorLocation();
+	const FVector End = Start + GetActorForwardVector() * AttackRange;
+
+	const bool bResult = GetWorld()->SweepSingleByChannel(
+		HitResult,
+		Start,
+		End,
+		FQuat::Identity,
+		ECC_Attack,
+		FCollisionShape::MakeSphere(AttackRadius),
+		Params);
+
+#if ENABLE_DRAW_DEBUG
+	const FVector TraceVec = GetActorForwardVector() * AttackRange;
+	const FVector Center = Start + TraceVec * 0.5f;
+	const float HalfHeight = AttackRange * 0.5f + AttackRadius;
+	const FQuat CapsuleRot = FRotationMatrix::MakeFromZ(TraceVec).ToQuat();
+	const FColor DrawColor = bResult ? FColor::Green : FColor::Red;
+	const float DebugLifeTime = 2.0f;
+
+	DrawDebugCapsule(GetWorld(), Center, HalfHeight, AttackRadius, CapsuleRot, DrawColor, false, DebugLifeTime);
+#endif
+
+	if (bResult && HitResult.GetActor() != nullptr)
+	{
+		UGameplayStatics::ApplyDamage(
+			HitResult.GetActor(),
+			50.0f,
+			GetController(),
+			this,
+			UDamageType::StaticClass());
+	}
+}
+
+FTransform AMyCharacter::GetMuzzleTransform() const
+{
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	GetActorEyesViewPoint(ViewLocation, ViewRotation);
+
+	if (GetController() != nullptr)
+	{
+		ViewRotation = GetController()->GetControlRotation();
+	}
+
+	return FTransform(ViewRotation, ViewLocation + ViewRotation.Vector() * 50.0f);
+}
+
+void AMyCharacter::Fire()
+{
+	if (FireSound != nullptr)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FireSound, GetActorLocation());
+	}
+
+	if (bUseHitscan)
+	{
+		FireHitscan();
+	}
+	else
+	{
+		FireProjectile();
+	}
+}
+
+void AMyCharacter::FireHitscan()
+{
+	const FTransform Muzzle = GetMuzzleTransform();
+	const FVector Start = Muzzle.GetLocation();
+	const FVector End = Start + Muzzle.GetRotation().Vector() * FireRange;
+
+	FHitResult Hit;
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Attack, Params);
+	if (bHit)
+	{
+		if (ImpactSound != nullptr)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint);
+		}
+
+		if (ImpactFX != nullptr)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				GetWorld(), ImpactFX, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+		}
+	}
+
+#if ENABLE_DRAW_DEBUG
+	DrawDebugLine(GetWorld(), Start, bHit ? Hit.ImpactPoint : End,
+		bHit ? FColor::Green : FColor::Red, false, 1.0f);
+#endif
+
+	if (bHit && Hit.GetActor() != nullptr)
+	{
+		UGameplayStatics::ApplyDamage(Hit.GetActor(), FireDamage, GetController(), this, UDamageType::StaticClass());
+	}
+}
+
+void AMyCharacter::FireProjectile()
+{
+	if (ProjectileClass == nullptr)
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.Instigator = this;
+
+	GetWorld()->SpawnActor<AMyProjectile>(ProjectileClass, GetMuzzleTransform(), SpawnParams);
+}
+
+void AMyCharacter::HandleDeath(AController* Killer)
+{
+	OnCharacterDead.Broadcast(Killer);
+
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (PlayerController != nullptr)
+	{
+		GetCharacterMovement()->DisableMovement();
+		DisableInput(PlayerController);
+
+		AMyGameMode* GameMode = Cast<AMyGameMode>(GetWorld()->GetAuthGameMode());
+		if (GameMode != nullptr)
+		{
+			GameMode->HandlePlayerDefeated(PlayerController);
+		}
+		return;
+	}
+
+	Destroy();
+}
+
+void AMyCharacter::HandleHitFlash(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
+	AController* InstigatedBy, AActor* DamageCauser)
+{
+	StartHitFlash();
+}
+
+static constexpr float FlashInterval = 0.02f;
+
+void AMyCharacter::StartHitFlash()
+{
+	SetFlashAmount(1.0f);
+	GetWorldTimerManager().SetTimer(FlashTimerHandle, this, &AMyCharacter::UpdateHitFlash, FlashInterval, true);
+}
+
+void AMyCharacter::UpdateHitFlash()
+{
+	SetFlashAmount(FlashAmount - FlashInterval / FlashDuration);
+
+	if (FlashAmount <= 0.0f)
+	{
+		GetWorldTimerManager().ClearTimer(FlashTimerHandle);
+	}
+}
+
+void AMyCharacter::SetFlashAmount(float NewAmount)
+{
+	FlashAmount = FMath::Clamp(NewAmount, 0.0f, 1.0f);
+
+	for (UMaterialInstanceDynamic* FlashMaterial : FlashMaterials)
+	{
+		FlashMaterial->SetScalarParameterValue(TEXT("FlashAmount"), FlashAmount);
+	}
+}
+
+void AMyCharacter::MoveToPoint(const FVector& Destination)
+{
+	UAIBlueprintHelperLibrary::SimpleMoveToLocation(GetController(), Destination);
+}
+
+float AMyCharacter::GetPathLengthTo(const FVector& Destination)
+{
+	UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(
+		this, GetActorLocation(), Destination);
+
+	if (Path != nullptr && Path->IsValid())
+	{
+		return Path->GetPathLength();
+	}
+
+	return -1.0f;
+}
