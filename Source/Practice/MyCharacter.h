@@ -159,4 +159,25 @@ private:
 
 	UFUNCTION(Client, Reliable)
 	void Client_OutOfAmmo();
+
+	UFUNCTION(Server, Reliable)
+	void Server_RequestFire();
+
+	bool CanFire() const;
+
+	UPROPERTY(EditAnywhere, Category = Attack)
+	float FireInterval = 0.2f;
+
+	float LastFireTime = -100.0f;
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_PlayFireFX(bool bHit, FVector ImpactPoint, FVector ImpactNormal);
+
+	void ComboAttack();
+
+	UFUNCTION(Server, Reliable)
+	void Server_Attack();
+
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_Attack();
 };

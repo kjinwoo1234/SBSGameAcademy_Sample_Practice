@@ -22,6 +22,9 @@ AMyProjectile::AMyProjectile()
 	Movement->ProjectileGravityScale = 0.0f;
 
 	InitialLifeSpan = 3.0f;
+
+	bReplicates = true;
+	SetReplicateMovement(true);
 }
 
 void AMyProjectile::BeginPlay()
@@ -39,6 +42,11 @@ void AMyProjectile::BeginPlay()
 void AMyProjectile::OnHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	if (OtherActor != nullptr && OtherActor != this)
 	{
 		UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), this, UDamageType::StaticClass());

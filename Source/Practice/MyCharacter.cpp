@@ -183,6 +183,27 @@ void AMyCharacter::Look(const FInputActionValue& Value)
 
 void AMyCharacter::Attack()
 {
+	ComboAttack();     // 1) 내 화면에서 바로 재생
+	Server_Attack();   // 2) 서버에 알린다
+}
+
+void AMyCharacter::Server_Attack_Implementation()
+{
+	Multicast_Attack();
+}
+
+void AMyCharacter::Multicast_Attack_Implementation()
+{
+	if (IsLocallyControlled())
+	{
+		return;        // 입력한 컴퓨터는 1)에서 이미 재생했다
+	}
+
+	ComboAttack();
+}
+
+void AMyCharacter::ComboAttack()
+{
 	if (MyAnim == nullptr)
 	{
 		return;
@@ -226,6 +247,11 @@ void AMyCharacter::AttackEndComboState()
 
 void AMyCharacter::AttackCheck()
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	FHitResult HitResult;
 	FCollisionQueryParams Params(NAME_None, false, this);
 
@@ -279,10 +305,24 @@ FTransform AMyCharacter::GetMuzzleTransform() const
 
 void AMyCharacter::Fire()
 {
-	if (FireSound != nullptr)
+	Server_RequestFire();
+}
+
+bool AMyCharacter::CanFire() const
+{
+	return GetWorld()->GetTimeSeconds() - LastFireTime >= FireInterval;
+}
+
+void AMyCharacter::Server_RequestFire_Implementation()
+{
+	if (!CanFire())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, FireSound, GetActorLocation());
+		return;
 	}
+
+	LastFireTime = GetWorld()->GetTimeSeconds();
+	PLOG(Warning, TEXT("%s fire on %s"), *GetName(),
+		GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 
 	if (bUseHitscan)
 	{
@@ -305,19 +345,6 @@ void AMyCharacter::FireHitscan()
 	Params.AddIgnoredActor(this);
 
 	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Attack, Params);
-	if (bHit)
-	{
-		if (ImpactSound != nullptr)
-		{
-			UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint);
-		}
-
-		if (ImpactFX != nullptr)
-		{
-			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-				GetWorld(), ImpactFX, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
-		}
-	}
 
 #if ENABLE_DRAW_DEBUG
 	DrawDebugLine(GetWorld(), Start, bHit ? Hit.ImpactPoint : End,
@@ -327,6 +354,32 @@ void AMyCharacter::FireHitscan()
 	if (bHit && Hit.GetActor() != nullptr)
 	{
 		UGameplayStatics::ApplyDamage(Hit.GetActor(), FireDamage, GetController(), this, UDamageType::StaticClass());
+	}
+
+	Multicast_PlayFireFX(bHit, Hit.ImpactPoint, Hit.ImpactNormal);
+}
+
+void AMyCharacter::Multicast_PlayFireFX_Implementation(bool bHit, FVector ImpactPoint, FVector ImpactNormal)
+{
+	if (FireSound != nullptr)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FireSound, GetActorLocation());
+	}
+
+	if (!bHit)
+	{
+		return;
+	}
+
+	if (ImpactSound != nullptr)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, ImpactPoint);
+	}
+
+	if (ImpactFX != nullptr)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+			GetWorld(), ImpactFX, ImpactPoint, ImpactNormal.Rotation());
 	}
 }
 
@@ -342,6 +395,7 @@ void AMyCharacter::FireProjectile()
 	SpawnParams.Instigator = this;
 
 	GetWorld()->SpawnActor<AMyProjectile>(ProjectileClass, GetMuzzleTransform(), SpawnParams);
+	Multicast_PlayFireFX(false, FVector::ZeroVector, FVector::ZeroVector);
 }
 
 void AMyCharacter::HandleDeath(AController* Killer)
