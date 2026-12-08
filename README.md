@@ -19,6 +19,8 @@ git checkout unrealMultiplayer-ch03
 
 체크아웃한 뒤 `Practice.uproject`를 우클릭해 **Visual Studio 프로젝트 파일 생성**을 누르고 빌드하거나, `Practice.uproject`를 열 때 모듈을 다시 빌드하겠느냐는 물음에 **예**를 누릅니다.
 
+Chapter 06의 06-9 스팀 서브시스템 전환은 적용하지 않았습니다. 모든 태그가 `NULL` 서브시스템으로 한 컴퓨터에서 시험하는 상태입니다.
+
 ## 강의 문서
 
 - [언리얼 멀티플레이 과정](https://github.com/kjinwoo1234/SBSGameAcademy_EducationDocs/tree/master/docs/unrealMultiplayer)
