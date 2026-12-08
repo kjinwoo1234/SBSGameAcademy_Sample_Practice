@@ -17,6 +17,24 @@
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
+#include "Net/UnrealNetwork.h"
+
+static const TCHAR* GetNetModeText(ENetMode NetMode)
+{
+	switch (NetMode)
+	{
+	case NM_Standalone:
+		return TEXT("Standalone");
+	case NM_DedicatedServer:
+		return TEXT("DedicatedServer");
+	case NM_ListenServer:
+		return TEXT("ListenServer");
+	case NM_Client:
+		return TEXT("Client");
+	default:
+		return TEXT("Unknown");
+	}
+}
 
 AMyCharacter::AMyCharacter()
 {
@@ -108,6 +126,15 @@ void AMyCharacter::BeginPlay()
 
 	HealthComponent->OnDeath.AddDynamic(this, &AMyCharacter::HandleDeath);
 	OnTakeAnyDamage.AddDynamic(this, &AMyCharacter::HandleHitFlash);
+
+	PLOG(Warning, TEXT("[%s] %s"), GetNetModeText(GetNetMode()), *GetName());
+}
+
+void AMyCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AMyCharacter, Ammo);
 }
 
 void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -121,6 +148,7 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AMyCharacter::Look);
 		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &AMyCharacter::Attack);
 		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &AMyCharacter::Fire);
+		EnhancedInputComponent->BindAction(UseAmmoAction, ETriggerEvent::Started, this, &AMyCharacter::UseAmmo);
 	}
 }
 
@@ -386,4 +414,33 @@ float AMyCharacter::GetPathLengthTo(const FVector& Destination)
 	}
 
 	return -1.0f;
+}
+
+void AMyCharacter::UseAmmo()
+{
+	PLOG(Warning, TEXT("[%s] Ammo = %d"), GetNetModeText(GetNetMode()), Ammo);
+	Server_UseAmmo();
+}
+
+void AMyCharacter::Server_UseAmmo_Implementation()
+{
+	if (Ammo <= 0)
+	{
+		Client_OutOfAmmo();
+		return;
+	}
+
+	Ammo--;
+	PLOG(Warning, TEXT("[%s] Ammo = %d"), GetNetModeText(GetNetMode()), Ammo);
+	Multicast_AmmoUsed();
+}
+
+void AMyCharacter::Multicast_AmmoUsed_Implementation()
+{
+	PLOG(Warning, TEXT("[%s] %s"), GetNetModeText(GetNetMode()), *GetName());
+}
+
+void AMyCharacter::Client_OutOfAmmo_Implementation()
+{
+	PLOG(Warning, TEXT("[%s] Out of ammo"), GetNetModeText(GetNetMode()));
 }

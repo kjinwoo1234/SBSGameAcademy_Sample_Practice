@@ -22,6 +22,7 @@ public:
 	AMyCharacter();
 
 	virtual void PostInitializeComponents() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	class UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 
@@ -140,4 +141,21 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = Feedback)
 	class UNiagaraSystem* ImpactFX;
+
+	UPROPERTY(Replicated)
+	int32 Ammo = 3;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	UInputAction* UseAmmoAction;
+
+	void UseAmmo();
+
+	UFUNCTION(Server, Reliable)
+	void Server_UseAmmo();
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_AmmoUsed();
+
+	UFUNCTION(Client, Reliable)
+	void Client_OutOfAmmo();
 };
