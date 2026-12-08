@@ -114,8 +114,9 @@ private:
 	void HandleDeath(AController* Killer);
 
 	UFUNCTION()
-	void HandleHitFlash(AActor* DamagedActor, float Damage, const class UDamageType* DamageType,
-		AController* InstigatedBy, AActor* DamageCauser);
+	void HandleHitFlash(float Current, float Max);
+
+	float LastHealthPercent = 1.0f;
 
 	void StartHitFlash();
 	void UpdateHitFlash();

@@ -6,6 +6,7 @@
 ADamageVolume::ADamageVolume()
 {
 	PrimaryActorTick.bCanEverTick = false;
+	bReplicates = true;
 
 	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
 	Box->SetBoxExtent(FVector(100.0f, 100.0f, 50.0f));
@@ -23,7 +24,7 @@ void ADamageVolume::BeginPlay()
 void ADamageVolume::OnBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (OtherActor == nullptr)
+	if (!HasAuthority() || OtherActor == nullptr)
 	{
 		return;
 	}

@@ -16,6 +16,7 @@ class PRACTICE_API UHealthComponent : public UActorComponent
 
 public:
 	UHealthComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	void ReduceHealth(float Amount, AController* DamageInstigator);
 	void Heal(float Amount);
@@ -48,6 +49,9 @@ private:
 	UPROPERTY(EditAnywhere, Category = Health, meta = (ClampMin = "1.0"))
 	float MaxHealth = 100.0f;
 
-	UPROPERTY(VisibleInstanceOnly, Category = Health)
+	UFUNCTION()
+	void OnRep_CurrentHealth();
+
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentHealth, VisibleInstanceOnly, Category = Health)
 	float CurrentHealth = 100.0f;
 };

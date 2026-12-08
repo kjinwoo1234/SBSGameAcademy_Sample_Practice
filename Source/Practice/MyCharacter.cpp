@@ -125,7 +125,8 @@ void AMyCharacter::BeginPlay()
 	}
 
 	HealthComponent->OnDeath.AddDynamic(this, &AMyCharacter::HandleDeath);
-	OnTakeAnyDamage.AddDynamic(this, &AMyCharacter::HandleHitFlash);
+	HealthComponent->OnHealthChanged.AddDynamic(this, &AMyCharacter::HandleHitFlash);
+	LastHealthPercent = HealthComponent->GetHealthPercent();
 
 	PLOG(Warning, TEXT("[%s] %s"), GetNetModeText(GetNetMode()), *GetName());
 }
@@ -364,10 +365,14 @@ void AMyCharacter::HandleDeath(AController* Killer)
 	Destroy();
 }
 
-void AMyCharacter::HandleHitFlash(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
-	AController* InstigatedBy, AActor* DamageCauser)
+void AMyCharacter::HandleHitFlash(float Current, float Max)
 {
-	StartHitFlash();
+	const float NewPercent = Current / Max;
+	if (NewPercent < LastHealthPercent)
+	{
+		StartHitFlash();
+	}
+	LastHealthPercent = NewPercent;
 }
 
 static constexpr float FlashInterval = 0.02f;

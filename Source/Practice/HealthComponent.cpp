@@ -1,20 +1,37 @@
 #include "HealthComponent.h"
+#include "Net/UnrealNetwork.h"
+#include "Practice.h"
 
 UHealthComponent::UHealthComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	SetIsReplicatedByDefault(true);
+}
+
+void UHealthComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UHealthComponent, CurrentHealth);
+}
+
+void UHealthComponent::OnRep_CurrentHealth()
+{
+	PLOG(Warning, TEXT("%s OnRep Health = %.0f"), *GetOwner()->GetName(), CurrentHealth);
+	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
 }
 
 void UHealthComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	CurrentHealth = MaxHealth;
 
 	AActor* Owner = GetOwner();
-	if (Owner != nullptr)
+	if (Owner == nullptr || !Owner->HasAuthority())
 	{
-		Owner->OnTakeAnyDamage.AddDynamic(this, &UHealthComponent::HandleTakeAnyDamage);
+		return;
 	}
+
+	CurrentHealth = MaxHealth;
+	Owner->OnTakeAnyDamage.AddDynamic(this, &UHealthComponent::HandleTakeAnyDamage);
 }
 
 void UHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
@@ -25,12 +42,18 @@ void UHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, c
 
 void UHealthComponent::ReduceHealth(float Amount, AController* DamageInstigator)
 {
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
 	if (Amount <= 0.0f || IsDead())
 	{
 		return;
 	}
 
 	CurrentHealth = FMath::Clamp(CurrentHealth - Amount, 0.0f, MaxHealth);
+	PLOG(Warning, TEXT("%s Server Health = %.0f"), *GetOwner()->GetName(), CurrentHealth);
 	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
 
 	if (IsDead())
@@ -41,6 +64,11 @@ void UHealthComponent::ReduceHealth(float Amount, AController* DamageInstigator)
 
 void UHealthComponent::Heal(float Amount)
 {
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
 	if (Amount <= 0.0f || IsDead())
 	{
 		return;
