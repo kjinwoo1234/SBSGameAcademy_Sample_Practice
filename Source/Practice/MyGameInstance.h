@@ -5,6 +5,8 @@
 #include "Interfaces/OnlineSessionInterface.h"
 #include "MyGameInstance.generated.h"
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLobbyStatusChangedSignature, const FString&, Message);
+
 UCLASS()
 class PRACTICE_API UMyGameInstance : public UGameInstance
 {
@@ -22,6 +24,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = Session)
 	void Join(int32 Index);
 
+	UPROPERTY(BlueprintAssignable, Category = Lobby)
+	FOnLobbyStatusChangedSignature OnLobbyStatusChanged;
+
+	UFUNCTION(BlueprintPure, Category = Lobby)
+	FString GetServerListText() const { return ServerListText; }
+
 private:
 	void CreateSession();
 	void PrintSessionLog(const FString& Message);
@@ -33,4 +41,6 @@ private:
 
 	IOnlineSessionPtr SessionInterface;
 	TSharedPtr<class FOnlineSessionSearch> SessionSearch;
+
+	FString ServerListText;
 };

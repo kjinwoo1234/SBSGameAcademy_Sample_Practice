@@ -17,6 +17,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = Match)
 	int32 GetRemainingSeconds() const { return RemainingSeconds; }
 
+	UFUNCTION(BlueprintPure, Category = Score)
+	FString GetScoreboardText() const;
+
 private:
 	UPROPERTY(Replicated)
 	int32 RemainingSeconds = 0;

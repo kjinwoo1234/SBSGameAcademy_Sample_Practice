@@ -35,6 +35,8 @@ void UMyGameInstance::PrintSessionLog(const FString& Message)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Yellow, Message);
 	}
+
+	OnLobbyStatusChanged.Broadcast(Message);
 }
 
 void UMyGameInstance::Host()
@@ -106,19 +108,20 @@ void UMyGameInstance::RefreshServerList()
 	SessionSearch->MaxSearchResults = 100;
 	SessionSearch->QuerySettings.Set(SEARCH_LOBBIES, true, EOnlineComparisonOp::Equals);
 
+	ServerListText.Empty();
 	PrintSessionLog(TEXT("Join: searching sessions"));
 	SessionInterface->FindSessions(0, SessionSearch.ToSharedRef());
 }
 
 void UMyGameInstance::OnFindSessionsComplete(bool bSuccess)
 {
+	ServerListText.Empty();
+
 	if (!bSuccess || !SessionSearch.IsValid())
 	{
 		PrintSessionLog(TEXT("Join: search failed"));
 		return;
 	}
-
-	PrintSessionLog(FString::Printf(TEXT("Join: found %d session(s)"), SessionSearch->SearchResults.Num()));
 
 	for (int32 Index = 0; Index < SessionSearch->SearchResults.Num(); ++Index)
 	{
@@ -130,9 +133,11 @@ void UMyGameInstance::OnFindSessionsComplete(bool bSuccess)
 		const int32 MaxPlayers = Result.Session.SessionSettings.NumPublicConnections;
 		const int32 CurrentPlayers = MaxPlayers - Result.Session.NumOpenPublicConnections;
 
-		PrintSessionLog(FString::Printf(TEXT("[%d] %s (%d/%d) host: %s"),
-			Index, *ServerName, CurrentPlayers, MaxPlayers, *Result.Session.OwningUserName));
+		ServerListText += FString::Printf(TEXT("[%d] %s (%d/%d)\n"),
+			Index, *ServerName, CurrentPlayers, MaxPlayers);
 	}
+
+	PrintSessionLog(FString::Printf(TEXT("Join: found %d session(s)"), SessionSearch->SearchResults.Num()));
 }
 
 void UMyGameInstance::Join(int32 Index)
